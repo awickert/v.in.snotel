@@ -1,0 +1,156 @@
+<h2>DESCRIPTION</h2>
+
+<em>v.in.snotel</em> downloads station locations and snow time series from the
+USDA Natural Resources Conservation Service (NRCS)
+<a href="https://www.nrcs.usda.gov/wps/portal/wcc/home/">SNOTEL</a>
+(Snow Telemetry) network and imports them into GRASS GIS.
+
+<p>
+Station locations are imported as a vector point map. When a time series is
+requested, records are written to a SQLite table named
+<tt>&lt;output&gt;_timeseries</tt> in the mapset database, keyed on the GRASS
+category (<tt>cat</tt>) and <tt>station_id</tt>. No authentication is required;
+data are fetched from the NRCS Air and Water Database (AWDB) over HTTPS.
+</p>
+
+<p>
+By default, the module searches for stations within the current computational
+region. An explicit list of numeric station IDs may be supplied via the
+<b>stations</b> option.
+</p>
+
+<h2>NOTES</h2>
+
+<h3>SNOTEL network</h3>
+
+<p>
+The SNOTEL network comprises approximately 900 automated sites across the
+western United States, primarily in mountain ranges. Each site measures snow
+water equivalent (SWE) via a snow pillow, with most sites also recording snow
+depth, accumulated precipitation, and air temperature. Daily values represent
+conditions at the start of each day (local midnight).
+</p>
+
+<h3>Elements</h3>
+
+<table>
+  <tr>
+    <th>element=</th><th>Description</th><th>Imported units</th><th>Raw units</th>
+  </tr>
+  <tr>
+    <td>WTEQ</td><td>Snow water equivalent</td><td>mm</td><td>inches</td>
+  </tr>
+  <tr>
+    <td>SNWD</td><td>Snow depth</td><td>mm</td><td>inches</td>
+  </tr>
+  <tr>
+    <td>PREC</td><td>Accumulated precipitation (water year)</td><td>mm</td><td>inches</td>
+  </tr>
+  <tr>
+    <td>TMAX</td><td>Daily maximum air temperature</td><td>°C</td><td>°F</td>
+  </tr>
+  <tr>
+    <td>TMIN</td><td>Daily minimum air temperature</td><td>°C</td><td>°F</td>
+  </tr>
+</table>
+
+<p>
+Multiple elements may be requested together:
+<tt>elements=WTEQ,SNWD,TMAX,TMIN</tt>. All are stored in the same time
+series table with an <tt>element</tt> column.
+</p>
+
+<h3>PREC accumulation</h3>
+
+<p>
+PREC is a cumulative water-year accumulation, not a daily increment. To
+recover daily increments, compute the difference between successive values.
+For daily precipitation totals use GHCN-based data from
+<em><a href="v.in.ghcn.html">v.in.ghcn</a></em> if gauges are available.
+</p>
+
+<h3>Record length</h3>
+
+<p>
+SNOTEL stations have been operating since the 1970s–1980s. The AWDB
+provides the full available record for each station. Use
+<b>start_date</b>/<b>end_date</b> to restrict the downloaded period.
+</p>
+
+<h3>Relationship to SNODAS</h3>
+
+<p>
+SNOTEL provides observed point measurements at discrete mountain sites.
+<em><a href="r.in.snodas.html">r.in.snodas</a></em> provides spatially
+continuous gridded SWE and snow depth derived by assimilating SNOTEL and
+other observations into a land surface model. Use SNOTEL for observed ground
+truth; use SNODAS for spatially complete coverage.
+</p>
+
+<h3>Time series table schema</h3>
+
+<div class="code"><pre>
+cat        INTEGER   -- GRASS category (links to station geometry)
+station_id TEXT      -- numeric SNOTEL station ID
+datetime   TEXT      -- ISO 8601 date (YYYY-MM-DD)
+element    TEXT      -- WTEQ, SNWD, PREC, TMAX, or TMIN
+value      REAL      -- converted to mm or degrees C
+</pre></div>
+
+<h3>Querying the time series</h3>
+
+<div class="code"><pre>
+# SWE record for cat 1
+db.select sql="SELECT datetime, value FROM gauges_timeseries WHERE cat=1 AND element='WTEQ'"
+
+# Peak SWE by water year for all stations
+db.select sql="SELECT station_id, substr(datetime,1,4) AS year, MAX(value) AS peak_swe_mm \
+  FROM gauges_timeseries WHERE element='WTEQ' GROUP BY station_id, year"
+</pre></div>
+
+<h2>EXAMPLES</h2>
+
+Import station locations and SWE within the current region:
+<div class="code"><pre>
+v.in.snotel output=snotel
+</pre></div>
+
+Import SWE, snow depth, and temperature for water years 2010–2020:
+<div class="code"><pre>
+v.in.snotel output=snotel elements=WTEQ,SNWD,TMAX,TMIN \
+    start_date=2009-10-01 end_date=2020-09-30
+</pre></div>
+
+Import specific stations by ID:
+<div class="code"><pre>
+v.in.snotel output=snotel stations=1050,838,679 start_date=2000-10-01
+</pre></div>
+
+Import station locations only:
+<div class="code"><pre>
+v.in.snotel output=snotel -l
+</pre></div>
+
+Require at least 20 years of record:
+<div class="code"><pre>
+v.in.snotel output=snotel min_years=20 start_date=2000-10-01 end_date=2020-09-30
+</pre></div>
+
+<h2>REQUIREMENTS</h2>
+
+<ul>
+  <li>Python packages: <tt>requests</tt>, <tt>geopandas</tt>, <tt>shapely</tt></li>
+</ul>
+
+<h2>SEE ALSO</h2>
+
+<em>
+<a href="r.in.snodas.html">r.in.snodas</a>,
+<a href="v.in.ghcn.html">v.in.ghcn</a>,
+<a href="v.interp.timeseries.html">v.interp.timeseries</a>,
+<a href="db.select.html">db.select</a>
+</em>
+
+<h2>AUTHOR</h2>
+
+Andrew Wickert
