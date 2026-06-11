@@ -262,9 +262,7 @@ def geodataframe_to_grass(stations, output):
     import geopandas as gpd
     from shapely.geometry import Point
 
-    if (os.path.exists('/usr/share/proj/proj.db')
-            and not os.environ.get('PROJ_DATA')
-            and not os.environ.get('PROJ_LIB')):
+    if os.path.exists('/usr/share/proj/proj.db'):
         os.environ['PROJ_DATA'] = '/usr/share/proj'
 
     rows = []
